@@ -590,6 +590,48 @@ export default function ProductFormPage() {
                     </button>
                   ))}
                 </div>
+
+                {/* Visibilité catalogue : le tag `reserve_estimateur`
+                    (comme les tags *_sac) exclut le produit du catalogue
+                    client, de la recherche, des favoris et des promos —
+                    il reste commandable via l'estimateur. */}
+                <button
+                  onClick={() =>
+                    update(
+                      'usages',
+                      form.usages.includes('reserve_estimateur')
+                        ? form.usages.filter((u) => u !== 'reserve_estimateur')
+                        : [...form.usages, 'reserve_estimateur'],
+                    )
+                  }
+                  className={cn(
+                    'w-full text-left p-4 rounded-xl border-2 transition-colors',
+                    form.usages.includes('reserve_estimateur')
+                      ? 'border-[#FF8C00] bg-orange-50'
+                      : 'border-gray-200 hover:border-gray-300',
+                  )}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={cn(
+                        'w-4 h-4 rounded border-2 flex items-center justify-center',
+                        form.usages.includes('reserve_estimateur')
+                          ? 'border-[#FF8C00] bg-[#FF8C00]'
+                          : 'border-gray-300',
+                      )}
+                    >
+                      {form.usages.includes('reserve_estimateur') && (
+                        <span className="text-white text-[10px] font-bold">✓</span>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-gray-900">Réservé au simulateur</p>
+                      <p className="text-xs text-gray-500">
+                        Invisible dans le catalogue, la recherche, les favoris et les promotions — commandable via l'estimateur
+                      </p>
+                    </div>
+                  </div>
+                </button>
               </div>
             )}
           </div>
