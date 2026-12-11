@@ -72,6 +72,8 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
   const [categories, setCategories] = useState<Category[]>([]);
   const [loadingTargets, setLoadingTargets] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [productSearch, setProductSearch] = useState('');
+  const [giftSearch, setGiftSearch] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState<PromotionFormData>(() => buildInitialForm(editData));
@@ -86,9 +88,24 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
   useEffect(() => {
     if (!isOpen) return;
     setLoadingTargets(true);
+
+    // pageSize plafonné à 100 côté backend : on pagine pour tout récupérer
+    const fetchAllProducts = async (): Promise<Product[]> => {
+      const first = await apiClient.get<{ data: Product[]; totalPages: number }>(
+        '/products/admin?pageSize=100&page=1',
+      );
+      const items = first.data.data || [];
+      for (let page = 2; page <= (first.data.totalPages || 1); page++) {
+        const res = await apiClient.get<{ data: Product[] }>(
+          `/products/admin?pageSize=100&page=${page}`,
+        );
+        items.push(...(res.data.data || []));
+      }
+      return items;
+    };
+
     Promise.all([
-      apiClient.get<{ data: Product[] }>('/products/admin?pageSize=200')
-        .then(({ data }) => setProducts(data.data || [])),
+      fetchAllProducts().then(setProducts),
       getCategories(false).then(setCategories).catch(console.error),
     ])
       .catch(console.error)
@@ -97,6 +114,23 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
 
   const toggleInList = (list: string[], id: string) =>
     list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+
+  const filterProducts = (query: string) =>
+    products.filter(
+      (p) =>
+        !query ||
+        p.name.toLowerCase().includes(query.toLowerCase()) ||
+        p.reference.toLowerCase().includes(query.toLowerCase()),
+    );
+
+  const filteredProducts = filterProducts(productSearch);
+  const giftFiltered = filterProducts(giftSearch);
+  // Le produit offert déjà choisi reste visible même s'il ne matche pas la recherche
+  const selectedGift = products.find((p) => p.id === form.freeProductId);
+  const giftOptions =
+    selectedGift && !giftFiltered.includes(selectedGift)
+      ? [selectedGift, ...giftFiltered]
+      : giftFiltered;
 
   /** Envoie l'image vers Cloudinary et stocke l'URL retournée. */
   const handleImageSelected = async (file: File) => {
@@ -138,6 +172,12 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
         setError('Veuillez définir la quantité minimum pour déclencher l\'offre');
         return;
       }
+    }
+
+    // Sans dégradé, l'image devient le seul contenu de la bannière
+    if (form.bannerTheme === 'NONE' && !form.imageUrl) {
+      setError('Sans dégradé, une image est requise : elle couvrira toute la bannière.');
+      return;
     }
 
     setLoading(true);
@@ -237,8 +277,9 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
           <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-3">
             <h4 className="font-semibold text-gray-900">🎨 Bannière dans l'app</h4>
             <p className="text-xs text-gray-500">
-              Choisissez un dégradé. L'image est optionnelle : sans elle, la bannière
-              affiche uniquement le dégradé.
+              Choisissez un dégradé, ou « Aucun » pour que l'image couvre toute la
+              bannière (affiche d'événement). Sans image, la bannière affiche
+              uniquement le dégradé.
             </p>
 
             {/* Aperçu fidèle au rendu de l'app */}
@@ -246,34 +287,51 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
               className="relative h-32 rounded-xl overflow-hidden flex flex-col justify-between p-4"
               style={{ background: themeGradient(form.bannerTheme) }}
             >
-              {form.imageUrl && (
-                <img
-                  src={form.imageUrl}
-                  alt=""
-                  className="absolute right-0 top-0 h-full w-36 object-cover"
-                  style={{
-                    maskImage: 'linear-gradient(to right, transparent, black 45%)',
-                    WebkitMaskImage: 'linear-gradient(to right, transparent, black 45%)',
-                  }}
-                />
+              {form.bannerTheme === 'NONE' ? (
+                form.imageUrl ? (
+                  <img
+                    src={form.imageUrl}
+                    alt=""
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                ) : (
+                  <p className="relative m-auto px-4 text-center text-xs text-gray-500">
+                    Sans dégradé, l'image couvre toute la bannière — choisissez
+                    une image ci-dessous.
+                  </p>
+                )
+              ) : (
+                <>
+                  {form.imageUrl && (
+                    <img
+                      src={form.imageUrl}
+                      alt=""
+                      className="absolute right-0 top-0 h-full w-36 object-cover"
+                      style={{
+                        maskImage: 'linear-gradient(to right, transparent, black 45%)',
+                        WebkitMaskImage: 'linear-gradient(to right, transparent, black 45%)',
+                      }}
+                    />
+                  )}
+                  <div className="relative">
+                    <span className="inline-block px-2 py-0.5 rounded bg-white/25 text-[10px] font-bold text-white tracking-wide">
+                      {form.type === 'PERCENTAGE'
+                        ? `-${form.value || 0}%`
+                        : form.type === 'FIXED_AMOUNT'
+                          ? `-${form.value || 0} F`
+                          : form.type === 'FREE_DELIVERY'
+                            ? 'LIVRAISON GRATUITE'
+                            : 'PRODUIT OFFERT'}
+                    </span>
+                    <p className="mt-1.5 text-white font-extrabold leading-tight line-clamp-2">
+                      {form.title || 'Titre de la promotion'}
+                    </p>
+                  </div>
+                  <span className="relative self-start px-3 py-1.5 bg-white rounded-lg text-xs font-bold text-gray-900">
+                    En profiter
+                  </span>
+                </>
               )}
-              <div className="relative">
-                <span className="inline-block px-2 py-0.5 rounded bg-white/25 text-[10px] font-bold text-white tracking-wide">
-                  {form.type === 'PERCENTAGE'
-                    ? `-${form.value || 0}%`
-                    : form.type === 'FIXED_AMOUNT'
-                      ? `-${form.value || 0} F`
-                      : form.type === 'FREE_DELIVERY'
-                        ? 'LIVRAISON GRATUITE'
-                        : 'PRODUIT OFFERT'}
-                </span>
-                <p className="mt-1.5 text-white font-extrabold leading-tight line-clamp-2">
-                  {form.title || 'Titre de la promotion'}
-                </p>
-              </div>
-              <span className="relative self-start px-3 py-1.5 bg-white rounded-lg text-xs font-bold text-gray-900">
-                En profiter
-              </span>
             </div>
 
             {/* Préréglages de dégradé */}
@@ -295,10 +353,10 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
               </div>
             </div>
 
-            {/* Image optionnelle */}
+            {/* Image optionnelle — requise sans dégradé */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                Image (optionnelle)
+                Image {form.bannerTheme === 'NONE' ? '*' : '(optionnelle)'}
               </label>
               <input
                 ref={fileInputRef}
@@ -334,7 +392,10 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
                   </button>
                 )}
               </div>
-              <p className="mt-1 text-xs text-gray-400">JPG, PNG ou WebP — 10 MB max</p>
+              <p className="mt-1 text-xs text-gray-400">
+                JPG, PNG ou WebP — 10 MB max
+                {form.bannerTheme === 'NONE' && ' — format paysage recommandé (≈1080×516 px)'}
+              </p>
             </div>
           </div>
 
@@ -389,11 +450,20 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Produits ({form.productIds.length} sélectionné{form.productIds.length > 1 ? 's' : ''})
                   </label>
+                  <input
+                    type="text"
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    placeholder="Rechercher par nom ou référence..."
+                    className="w-full mb-1.5 px-3 py-1.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
+                  />
                   <div className="max-h-36 overflow-y-auto border border-gray-200 rounded-lg bg-white divide-y divide-gray-50">
-                    {products.length === 0 && (
-                      <p className="px-3 py-2 text-sm text-gray-400">Aucun produit</p>
+                    {filteredProducts.length === 0 && (
+                      <p className="px-3 py-2 text-sm text-gray-400">
+                        {products.length === 0 ? 'Aucun produit' : 'Aucun résultat'}
+                      </p>
                     )}
-                    {products.map((p) => (
+                    {filteredProducts.map((p) => (
                       <label key={p.id} className="flex items-center gap-2 px-3 py-2 hover:bg-orange-50/50 cursor-pointer text-sm">
                         <input
                           type="checkbox"
@@ -449,18 +519,27 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
                     <Loader2 size={16} className="animate-spin" /> Chargement des produits...
                   </div>
                 ) : (
-                  <select
-                    value={form.freeProductId || ''}
-                    onChange={(e) => setForm({ ...form, freeProductId: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
-                  >
-                    <option value="">-- Sélectionner un produit --</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.reference}){p.status && p.status !== 'ACTIVE' ? ' — hors vente' : ''}
-                      </option>
-                    ))}
-                  </select>
+                  <>
+                    <input
+                      type="text"
+                      value={giftSearch}
+                      onChange={(e) => setGiftSearch(e.target.value)}
+                      placeholder="Rechercher par nom ou référence..."
+                      className="w-full mb-1.5 px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
+                    />
+                    <select
+                      value={form.freeProductId || ''}
+                      onChange={(e) => setForm({ ...form, freeProductId: e.target.value || undefined })}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
+                    >
+                      <option value="">-- Sélectionner un produit --</option>
+                      {giftOptions.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.reference}){p.status && p.status !== 'ACTIVE' ? ' — hors vente' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </>
                 )}
                 <p className="text-xs text-gray-500 mt-1">Laissez vide et renseignez le nom ci-dessous si le produit n&apos;existe pas dans le catalogue.</p>
               </div>
