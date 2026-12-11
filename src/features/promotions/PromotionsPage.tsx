@@ -21,6 +21,8 @@ interface Promotion {
   minQuantity?: number;
   freeProductName?: string;
   freeProduct?: { id: string; name: string; reference: string };
+  freeProducts?: { productId: string | null; name: string; quantity: number }[];
+  maxAccountAgeDays?: number | null;
   productIds?: string[];
   categoryIds?: string[];
   targetProducts?: { id: string; name: string; reference: string; status?: string }[];
@@ -215,7 +217,10 @@ export default function PromotionsPage() {
                   )}
                   {promo.type === 'FREE_PRODUCT' && (
                     <span className="text-sm font-bold text-[#FF8C00]">
-                      {promo.freeProductQty}x {(promo.freeProduct?.name || promo.freeProductName) || 'Produit'} offert
+                      {promo.freeProducts?.length
+                        ? promo.freeProducts.map((g) => `${g.quantity}x ${g.name}`).join(' + ')
+                        : `${promo.freeProductQty}x ${(promo.freeProduct?.name || promo.freeProductName) || 'Produit'}`}{' '}
+                      offert{(promo.freeProducts?.length ?? 1) > 1 ? 's' : ''}
                     </span>
                   )}
                 </div>
@@ -237,6 +242,12 @@ export default function PromotionsPage() {
                   {promo.maxDiscount && promo.type === 'PERCENTAGE' && (
                     <div className="flex items-center gap-2">
                       <span>Max réduction : {formatCFA(promo.maxDiscount)}</span>
+                    </div>
+                  )}
+                  {promo.maxAccountAgeDays && (
+                    <div className="flex items-center gap-2">
+                      <Calendar size={12} />
+                      <span>Clients inscrits depuis moins de {promo.maxAccountAgeDays} jours</span>
                     </div>
                   )}
                   {promo.type === 'FREE_PRODUCT' && promo.minQuantity && (
