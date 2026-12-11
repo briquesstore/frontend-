@@ -7,6 +7,8 @@
  * seule la clé est stockée en base, le rendu final est fait par l'app.
  */
 export const BANNER_THEMES = [
+  // 'NONE' : pas de dégradé — l'image couvre toute la bannière (affiche)
+  { key: 'NONE', label: 'Aucun — image pleine largeur', from: '#F9FAFB', to: '#E5E7EB' },
   { key: 'ORANGE', label: 'Orange', from: '#FF9800', to: '#FF6D00' },
   { key: 'BLUE', label: 'Bleu', from: '#42A5F5', to: '#1565C0' },
   { key: 'GREEN', label: 'Vert', from: '#66BB6A', to: '#2E7D32' },
@@ -22,6 +24,8 @@ export type BannerThemeKey = (typeof BANNER_THEMES)[number]['key'];
 export const DEFAULT_BANNER_THEME: BannerThemeKey = 'ORANGE';
 
 export const themeGradient = (key?: string | null): string => {
-  const theme = BANNER_THEMES.find((t) => t.key === key) ?? BANNER_THEMES[0];
+  const theme =
+    BANNER_THEMES.find((t) => t.key === key)
+    ?? BANNER_THEMES.find((t) => t.key === DEFAULT_BANNER_THEME)!;
   return `linear-gradient(135deg, ${theme.from}, ${theme.to})`;
 };
