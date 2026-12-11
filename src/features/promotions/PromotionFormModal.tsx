@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Loader2, ImagePlus, Trash2 } from 'lucide-react';
+import { X, Loader2, ImagePlus, Trash2, Plus } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { getCategories } from '@/features/products/services/CategoryService';
 import type { Category } from '@/core/types';
@@ -12,6 +12,15 @@ interface Product {
   status?: 'ACTIVE' | 'HIDDEN' | 'ARCHIVED';
 }
 
+/** Un cadeau : produit du catalogue (productId) ou nom libre (productName) */
+interface GiftRow {
+  productId: string;
+  productName: string;
+  quantity: number;
+}
+
+const EMPTY_GIFT: GiftRow = { productId: '', productName: '', quantity: 1 };
+
 interface PromotionFormData {
   title: string;
   description: string;
@@ -22,10 +31,9 @@ interface PromotionFormData {
   maxDiscount?: number;
   productIds: string[];
   categoryIds: string[];
-  freeProductId?: string;
-  freeProductQty?: number;
+  gifts: GiftRow[];
   minQuantity?: number;
-  freeProductName?: string;
+  maxAccountAgeDays?: number;
   startDate: string;
   endDate: string;
   isActive: boolean;
@@ -53,10 +61,15 @@ const buildInitialForm = (editData?: any): PromotionFormData => ({
   maxDiscount: editData?.maxDiscount || undefined,
   productIds: editData?.productIds ?? (editData?.productId ? [editData.productId] : []),
   categoryIds: editData?.categoryIds ?? (editData?.categoryId ? [editData.categoryId] : []),
-  freeProductId: editData?.freeProductId || undefined,
-  freeProductQty: editData?.freeProductQty || 1,
+  gifts: editData?.freeProducts?.length
+    ? editData.freeProducts.map((g: { productId: string | null; name: string; quantity: number }) => ({
+        productId: g.productId ?? '',
+        productName: g.productId ? '' : g.name,
+        quantity: g.quantity,
+      }))
+    : [{ ...EMPTY_GIFT }],
   minQuantity: editData?.minQuantity || undefined,
-  freeProductName: editData?.freeProductName || undefined,
+  maxAccountAgeDays: editData?.maxAccountAgeDays || undefined,
   startDate: editData?.startDate?.split('T')[0] || new Date().toISOString().split('T')[0],
   endDate: editData?.endDate?.split('T')[0] || '',
   isActive: editData?.isActive ?? true,
@@ -125,12 +138,17 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
 
   const filteredProducts = filterProducts(productSearch);
   const giftFiltered = filterProducts(giftSearch);
-  // Le produit offert déjà choisi reste visible même s'il ne matche pas la recherche
-  const selectedGift = products.find((p) => p.id === form.freeProductId);
-  const giftOptions =
-    selectedGift && !giftFiltered.includes(selectedGift)
-      ? [selectedGift, ...giftFiltered]
-      : giftFiltered;
+  // Le produit déjà choisi sur une ligne reste visible même s'il ne matche pas la recherche
+  const giftOptionsFor = (row: GiftRow) => {
+    const selected = products.find((p) => p.id === row.productId);
+    return selected && !giftFiltered.includes(selected) ? [selected, ...giftFiltered] : giftFiltered;
+  };
+
+  const updateGift = (index: number, patch: Partial<GiftRow>) =>
+    setForm((prev) => ({
+      ...prev,
+      gifts: prev.gifts.map((g, i) => (i === index ? { ...g, ...patch } : g)),
+    }));
 
   /** Envoie l'image vers Cloudinary et stocke l'URL retournée. */
   const handleImageSelected = async (file: File) => {
@@ -163,13 +181,18 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
     setError(null);
 
     // Validation for FREE_PRODUCT
+    const gifts = form.gifts.filter((g) => g.productId || g.productName.trim());
     if (form.type === 'FREE_PRODUCT') {
-      if (!form.freeProductId && !form.freeProductName?.trim()) {
-        setError('Veuillez sélectionner un produit existant ou saisir le nom du produit offert');
+      if (gifts.length === 0) {
+        setError('Ajoutez au moins un produit offert (produit du catalogue ou nom libre)');
         return;
       }
-      if (!form.minQuantity || form.minQuantity < 1) {
-        setError('Veuillez définir la quantité minimum pour déclencher l\'offre');
+      if (gifts.some((g) => !g.quantity || g.quantity < 1)) {
+        setError('Chaque produit offert doit avoir une quantité d\'au moins 1');
+        return;
+      }
+      if (!form.minQuantity && !form.minAmount) {
+        setError('Définissez ce qui déclenche l\'offre : une quantité minimum ou un montant minimum d\'achat');
         return;
       }
     }
@@ -185,15 +208,22 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
     try {
       const payload = {
         ...form,
+        gifts: undefined, // état interne du formulaire, remplacé par freeProducts
         value: form.type === 'FREE_PRODUCT' ? 0 : Number(form.value),
         minAmount: form.minAmount ? Number(form.minAmount) : undefined,
         maxDiscount: form.maxDiscount ? Number(form.maxDiscount) : undefined,
         productIds: form.productIds,
         categoryIds: form.categoryIds,
-        freeProductId: form.type === 'FREE_PRODUCT' ? (form.freeProductId || undefined) : undefined,
-        freeProductQty: form.type === 'FREE_PRODUCT' ? Number(form.freeProductQty) : undefined,
-        minQuantity: form.type === 'FREE_PRODUCT' ? Number(form.minQuantity) : undefined,
-        freeProductName: form.type === 'FREE_PRODUCT' ? (form.freeProductName?.trim() || undefined) : undefined,
+        freeProducts: form.type === 'FREE_PRODUCT'
+          ? gifts.map((g) => ({
+              productId: g.productId || undefined,
+              productName: g.productId ? undefined : g.productName.trim(),
+              quantity: Number(g.quantity),
+            }))
+          : undefined,
+        minQuantity: form.type === 'FREE_PRODUCT' && form.minQuantity ? Number(form.minQuantity) : undefined,
+        // null (et non undefined) pour pouvoir retirer la condition en édition
+        maxAccountAgeDays: form.maxAccountAgeDays ? Number(form.maxAccountAgeDays) : null,
         usageLimit: form.usageLimit ? Number(form.usageLimit) : undefined,
         startDate: new Date(form.startDate).toISOString(),
         endDate: new Date(form.endDate).toISOString(),
@@ -509,76 +539,101 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
           {form.type === 'FREE_PRODUCT' && (
             <div className="p-4 bg-orange-50 border border-orange-200 rounded-lg space-y-4">
               <h4 className="font-semibold text-orange-800 flex items-center gap-2">
-                🎁 Configuration du produit offert
+                🎁 Produits offerts
               </h4>
-              
+
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Produit à offrir *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Produits à offrir * ({form.gifts.length})
+                </label>
                 {loadingTargets ? (
                   <div className="flex items-center gap-2 text-gray-500 text-sm">
                     <Loader2 size={16} className="animate-spin" /> Chargement des produits...
                   </div>
                 ) : (
-                  <>
+                  <div className="space-y-2">
                     <input
                       type="text"
                       value={giftSearch}
                       onChange={(e) => setGiftSearch(e.target.value)}
-                      placeholder="Rechercher par nom ou référence..."
-                      className="w-full mb-1.5 px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
+                      placeholder="Rechercher un produit par nom ou référence..."
+                      className="w-full px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
                     />
-                    <select
-                      value={form.freeProductId || ''}
-                      onChange={(e) => setForm({ ...form, freeProductId: e.target.value || undefined })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
+                    {form.gifts.map((gift, index) => (
+                      <div key={index} className="p-3 bg-white border border-orange-100 rounded-lg space-y-2">
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={gift.productId}
+                            onChange={(e) => updateGift(index, { productId: e.target.value })}
+                            className="flex-1 min-w-0 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
+                          >
+                            <option value="">— Hors catalogue (saisir le nom) —</option>
+                            {giftOptionsFor(gift).map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name} ({p.reference}){p.status && p.status !== 'ACTIVE' ? ' — hors vente' : ''}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="number"
+                            min={1}
+                            value={gift.quantity || ''}
+                            onChange={(e) => updateGift(index, { quantity: Number(e.target.value) })}
+                            title="Quantité offerte"
+                            className="w-24 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
+                            placeholder="Qté"
+                          />
+                          {form.gifts.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setForm((prev) => ({ ...prev, gifts: prev.gifts.filter((_, i) => i !== index) }))}
+                              title="Retirer ce produit offert"
+                              className="p-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
+                        </div>
+                        {!gift.productId && (
+                          <input
+                            type="text"
+                            value={gift.productName}
+                            onChange={(e) => updateGift(index, { productName: e.target.value })}
+                            className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
+                            placeholder="Nom du produit offert (ex : Casquette BRIQUES.STORE)"
+                          />
+                        )}
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setForm((prev) => ({ ...prev, gifts: [...prev.gifts, { ...EMPTY_GIFT }] }))}
+                      className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-[#FF8C00] border border-dashed border-[#FF8C00] rounded-lg hover:bg-orange-100/50"
                     >
-                      <option value="">-- Sélectionner un produit --</option>
-                      {giftOptions.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({p.reference}){p.status && p.status !== 'ACTIVE' ? ' — hors vente' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </>
+                      <Plus size={16} /> Ajouter un produit offert
+                    </button>
+                  </div>
                 )}
-                <p className="text-xs text-gray-500 mt-1">Laissez vide et renseignez le nom ci-dessous si le produit n&apos;existe pas dans le catalogue.</p>
+                <p className="text-xs text-gray-500 mt-1">
+                  Tous les produits de la liste sont offerts ensemble. Les produits hors catalogue
+                  n&apos;apparaissent pas sur le bon de livraison : préférez un produit du catalogue.
+                </p>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Nom du produit offert (saisie libre)</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Qté min. pour déclencher</label>
                 <input
-                  type="text"
-                  value={form.freeProductName || ''}
-                  onChange={(e) => setForm({ ...form, freeProductName: e.target.value })}
+                  type="number"
+                  min={1}
+                  value={form.minQuantity || ''}
+                  onChange={(e) => setForm({ ...form, minQuantity: e.target.value ? Number(e.target.value) : undefined })}
                   className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
-                  placeholder="Ex: Sac de ciment"
+                  placeholder="Ex: 250 (optionnel si un montant minimum est défini)"
                 />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Quantité offerte *</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.freeProductQty || 1}
-                    onChange={(e) => setForm({ ...form, freeProductQty: Number(e.target.value) })}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
-                    placeholder="1"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Qté min. pour déclencher *</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.minQuantity || ''}
-                    onChange={(e) => setForm({ ...form, minQuantity: Number(e.target.value) })}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
-                    placeholder="Ex: 250"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">Ex: 250 briques commandées = 1 sac ciment offert</p>
-                </div>
+                <p className="text-xs text-gray-500 mt-1">
+                  Déclencheur : une quantité minimum ici, et/ou un « Montant min. » plus bas
+                  (ex : achat de plus de 1 500 000 F).
+                </p>
               </div>
             </div>
           )}
@@ -656,6 +711,27 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
                 />
               </div>
             )}
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Réservée aux nouveaux clients
+            </label>
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-600">Inscrits depuis moins de</span>
+              <input
+                type="number"
+                min={1}
+                value={form.maxAccountAgeDays || ''}
+                onChange={(e) => setForm({ ...form, maxAccountAgeDays: e.target.value ? Number(e.target.value) : undefined })}
+                className="w-24 px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00] outline-none"
+                placeholder="—"
+              />
+              <span className="text-sm text-gray-600">jours</span>
+            </div>
+            <p className="text-xs text-gray-500 mt-1">
+              Laissez vide : l&apos;offre est ouverte à tous les clients.
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
