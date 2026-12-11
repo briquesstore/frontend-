@@ -86,9 +86,24 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
   useEffect(() => {
     if (!isOpen) return;
     setLoadingTargets(true);
+
+    // pageSize plafonné à 100 côté backend : on pagine pour tout récupérer
+    const fetchAllProducts = async (): Promise<Product[]> => {
+      const first = await apiClient.get<{ data: Product[]; totalPages: number }>(
+        '/products/admin?pageSize=100&page=1',
+      );
+      const items = first.data.data || [];
+      for (let page = 2; page <= (first.data.totalPages || 1); page++) {
+        const res = await apiClient.get<{ data: Product[] }>(
+          `/products/admin?pageSize=100&page=${page}`,
+        );
+        items.push(...(res.data.data || []));
+      }
+      return items;
+    };
+
     Promise.all([
-      apiClient.get<{ data: Product[] }>('/products/admin?pageSize=200')
-        .then(({ data }) => setProducts(data.data || [])),
+      fetchAllProducts().then(setProducts),
       getCategories(false).then(setCategories).catch(console.error),
     ])
       .catch(console.error)
