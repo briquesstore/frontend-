@@ -23,6 +23,7 @@ interface Promotion {
   freeProduct?: { id: string; name: string; reference: string };
   freeProducts?: { productId: string | null; name: string; quantity: number }[];
   maxAccountAgeDays?: number | null;
+  oncePerCustomer?: boolean;
   productIds?: string[];
   categoryIds?: string[];
   targetProducts?: { id: string; name: string; reference: string; status?: string }[];
@@ -248,6 +249,12 @@ export default function PromotionsPage() {
                     <div className="flex items-center gap-2">
                       <Calendar size={12} />
                       <span>Clients inscrits depuis moins de {promo.maxAccountAgeDays} jours</span>
+                    </div>
+                  )}
+                  {promo.oncePerCustomer && (
+                    <div className="flex items-center gap-2">
+                      <Gift size={12} />
+                      <span>Une seule fois par client</span>
                     </div>
                   )}
                   {promo.type === 'FREE_PRODUCT' && promo.minQuantity && (

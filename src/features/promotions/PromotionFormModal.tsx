@@ -34,6 +34,7 @@ interface PromotionFormData {
   gifts: GiftRow[];
   minQuantity?: number;
   maxAccountAgeDays?: number;
+  oncePerCustomer: boolean;
   startDate: string;
   endDate: string;
   isActive: boolean;
@@ -70,6 +71,7 @@ const buildInitialForm = (editData?: any): PromotionFormData => ({
     : [{ ...EMPTY_GIFT }],
   minQuantity: editData?.minQuantity || undefined,
   maxAccountAgeDays: editData?.maxAccountAgeDays || undefined,
+  oncePerCustomer: editData?.oncePerCustomer ?? false,
   startDate: editData?.startDate?.split('T')[0] || new Date().toISOString().split('T')[0],
   endDate: editData?.endDate?.split('T')[0] || '',
   isActive: editData?.isActive ?? true,
@@ -224,6 +226,7 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
         minQuantity: form.type === 'FREE_PRODUCT' && form.minQuantity ? Number(form.minQuantity) : undefined,
         // null (et non undefined) pour pouvoir retirer la condition en édition
         maxAccountAgeDays: form.maxAccountAgeDays ? Number(form.maxAccountAgeDays) : null,
+        oncePerCustomer: form.oncePerCustomer,
         usageLimit: form.usageLimit ? Number(form.usageLimit) : undefined,
         startDate: new Date(form.startDate).toISOString(),
         endDate: new Date(form.endDate).toISOString(),
@@ -731,6 +734,18 @@ export default function PromotionFormModal({ isOpen, onClose, onSuccess, editDat
             </div>
             <p className="text-xs text-gray-500 mt-1">
               Laissez vide : l&apos;offre est ouverte à tous les clients.
+            </p>
+            <label className="flex items-center gap-2 mt-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.oncePerCustomer}
+                onChange={(e) => setForm({ ...form, oncePerCustomer: e.target.checked })}
+                className="w-4 h-4 rounded border-gray-300 text-[#FF8C00] focus:ring-[#FF8C00]"
+              />
+              <span className="text-sm font-medium text-gray-700">Une seule fois par client</span>
+            </label>
+            <p className="text-xs text-gray-500 mt-1">
+              Ex : pack de bienvenue — le client ne reçoit l&apos;offre qu&apos;à sa première commande éligible.
             </p>
           </div>
 
