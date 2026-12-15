@@ -294,7 +294,7 @@ export default function OrderDetailPage() {
                         <div>
                           <p className="text-sm font-medium text-gray-900">
                             {item.product?.name || '—'}
-                            {(item.unitPrice ?? 0) === 0 && (
+                            {(item.isGift === true || (item.unitPrice ?? 0) === 0) && (
                               <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-50 text-green-700 border border-green-200">
                                 OFFERT
                               </span>
