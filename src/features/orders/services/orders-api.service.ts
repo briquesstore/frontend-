@@ -43,6 +43,7 @@ export interface OrderItem {
   quantity: number;
   unitPrice: number;
   subtotal: number;
+  isGift?: boolean;
   product: {
     id: string;
     name: string;
