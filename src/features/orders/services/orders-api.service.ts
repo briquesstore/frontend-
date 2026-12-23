@@ -25,6 +25,14 @@ export interface Order {
   cancelledAt?: string;
   cancellationReason?: string;
   paymentDuration?: number;
+  promotionId?: string;
+  promotionCode?: string;
+  discountAmount?: number;
+  freeProductId?: string;
+  freeProductQty?: number;
+  freeProductName?: string;
+  freeProducts?: { productId?: string; name: string; quantity: number }[];
+  freePromotionId?: string;
   createdAt: string;
   updatedAt: string;
   items: OrderItem[];
