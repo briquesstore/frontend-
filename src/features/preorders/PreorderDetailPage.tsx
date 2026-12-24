@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Pause, Play, XCircle, CheckCircle, Loader2,
-  ShieldCheck, ShieldAlert, ArrowRightCircle, AlertTriangle,
+  ShieldCheck, ShieldAlert, ArrowRightCircle, AlertTriangle, FileText,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/core/stores/auth.store';
@@ -14,6 +14,7 @@ import {
   type PreorderSchedule,
   type ValidationReport,
 } from './services/preorders-admin-api.service';
+import { apiClient, saveBlob } from '@/lib/api-client';
 
 type ScheduleStatusKey = PreorderSchedule['status'];
 
@@ -51,6 +52,8 @@ export default function PreorderDetailPage() {
 
   // Action state
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [invoiceLoading, setInvoiceLoading] = useState(false);
+  const [invoiceError, setInvoiceError] = useState<string | null>(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
 
@@ -99,6 +102,21 @@ export default function PreorderDetailPage() {
       setError(err.message);
     } finally {
       setConverting(false);
+    }
+  };
+
+  const handleDownloadInvoice = async () => {
+    if (!id) return;
+    setInvoiceLoading(true);
+    setInvoiceError(null);
+    try {
+      const invoice = await preordersAdminApi.emitInvoiceForPreorder(id);
+      const blob = await apiClient.downloadBlob(`/admin/invoices/${invoice.id}/download`);
+      saveBlob(blob, `${invoice.number || 'facture'}.pdf`);
+    } catch (err: any) {
+      setInvoiceError(err?.message || 'Erreur lors du téléchargement de la facture');
+    } finally {
+      setInvoiceLoading(false);
     }
   };
 
@@ -445,6 +463,27 @@ export default function PreorderDetailPage() {
               <p className="text-gray-700 font-medium">{preorder.user.firstName} {preorder.user.lastName}</p>
               {preorder.user.phone && <p className="text-gray-500">{preorder.user.phone}</p>}
               {preorder.user.email && <p className="text-gray-500">{preorder.user.email}</p>}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-gray-100 p-5">
+            <h3 className="text-base font-semibold text-gray-900 mb-3">Documents</h3>
+            {invoiceError && (
+              <p className="text-xs text-red-600 mb-2 flex items-center gap-1">
+                <AlertTriangle size={12} /> {invoiceError}
+              </p>
+            )}
+            <div className="space-y-2">
+              <button
+                onClick={handleDownloadInvoice}
+                disabled={invoiceLoading}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50"
+              >
+                {invoiceLoading
+                  ? <Loader2 size={16} className="animate-spin text-[#FF8C00]" />
+                  : <FileText size={16} className="text-[#FF8C00]" />}
+                Télécharger la facture
+              </button>
             </div>
           </div>
 

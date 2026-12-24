@@ -15,6 +15,7 @@ import {
 } from '@/core/types';
 import type { OrderStatus } from '@/core/types';
 import { ordersApiService, type Order } from './services/orders-api.service';
+import { apiClient, saveBlob } from '@/lib/api-client';
 
 const STATUS_TRANSITIONS: Record<string, { next: OrderStatus; label: string; color: string }[]> = {
   PENDING_VALIDATION: [{ next: 'VALIDATED', label: 'Valider la commande', color: '#2196F3' }],
@@ -45,6 +46,7 @@ export default function OrderDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [invoiceLoading, setInvoiceLoading] = useState(false);
 
   const loadOrder = useCallback(async () => {
     if (!id) return;
@@ -99,6 +101,21 @@ export default function OrderDetailPage() {
     }
   };
 
+  const handleDownloadInvoice = async () => {
+    if (!order) return;
+    setInvoiceLoading(true);
+    setErrorMsg(null);
+    try {
+      const invoice = await ordersApiService.emitInvoiceForOrder(order.id);
+      const blob = await apiClient.downloadBlob(`/admin/invoices/${invoice.id}/download`);
+      saveBlob(blob, `${invoice.number || `facture-${order.orderNumber}`}.pdf`);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Erreur lors du téléchargement de la facture');
+    } finally {
+      setInvoiceLoading(false);
+    }
+  };
+
   const handleAddNote = async () => {
     if (!order || !newNote.trim()) return;
     setAddingNote(true);
@@ -146,6 +163,17 @@ export default function OrderDetailPage() {
   const driverName = (order as any).driver
     ? `${(order as any).driver.firstName} ${(order as any).driver.lastName}`
     : undefined;
+
+  // Cadeaux promo absents de `items` (commandes créées avant les lignes isGift)
+  const giftProductIds = new Set(order.items.map((i) => i.productId));
+  const giftRows = [
+    ...(order.freeProducts ?? []).filter((g) => !g.productId || !giftProductIds.has(g.productId)),
+    ...(order.freeProductName &&
+    !order.items.some((i) => i.product?.name === order.freeProductName) &&
+    !(order.freeProducts ?? []).some((g) => g.name === order.freeProductName)
+      ? [{ name: order.freeProductName, quantity: order.freeProductQty ?? 1 }]
+      : []),
+  ];
 
   return (
     <div>
@@ -309,6 +337,28 @@ export default function OrderDetailPage() {
                     <td className="py-3 text-right text-sm font-semibold text-gray-900">{formatCFA(item.subtotal)}</td>
                   </tr>
                 ))}
+                {giftRows.map((g, idx) => (
+                  <tr key={`gift-${idx}`} className="border-b border-gray-50">
+                    <td className="py-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-lg bg-green-50 flex items-center justify-center text-green-600">
+                          <FileText size={16} />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-gray-900">
+                            {g.name}
+                            <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-50 text-green-700 border border-green-200">
+                              OFFERT
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3 text-center text-sm font-medium text-gray-900">{(g.quantity ?? 0).toLocaleString('fr-FR')}</td>
+                    <td className="py-3 text-right text-sm text-gray-600">{formatCFA(0)}</td>
+                    <td className="py-3 text-right text-sm font-semibold text-gray-900">{formatCFA(0)}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -424,6 +474,14 @@ export default function OrderDetailPage() {
                 <span className="text-gray-500">Livraison</span>
                 <span className="text-gray-900">{formatCFA(order.deliveryFee)}</span>
               </div>
+              {(order.discountAmount ?? 0) > 0 && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">
+                    Remise{order.promotionCode ? ` (${order.promotionCode})` : ' (promo)'}
+                  </span>
+                  <span className="text-green-600">-{formatCFA(order.discountAmount ?? 0)}</span>
+                </div>
+              )}
               <div className="border-t border-gray-200 pt-2 mt-2">
                 <div className="flex justify-between">
                   <span className="text-base font-bold text-gray-900">Total</span>
@@ -437,11 +495,22 @@ export default function OrderDetailPage() {
           <div className="bg-white rounded-xl border border-gray-100 p-5">
             <SectionTitle>Documents</SectionTitle>
             <div className="space-y-2">
-              <button className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-                <FileText size={16} className="text-[#FF8C00]" /> Télécharger la facture
+              <button
+                onClick={handleDownloadInvoice}
+                disabled={invoiceLoading}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50"
+              >
+                {invoiceLoading
+                  ? <Loader2 size={16} className="animate-spin text-[#FF8C00]" />
+                  : <FileText size={16} className="text-[#FF8C00]" />}
+                Télécharger la facture
               </button>
-              <button className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-                <FileText size={16} className="text-blue-500" /> Bon de livraison
+              <button
+                disabled
+                title="Pas encore disponible"
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-400 cursor-not-allowed opacity-60"
+              >
+                <FileText size={16} className="text-blue-300" /> Bon de livraison
               </button>
             </div>
           </div>

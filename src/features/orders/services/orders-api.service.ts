@@ -25,6 +25,14 @@ export interface Order {
   cancelledAt?: string;
   cancellationReason?: string;
   paymentDuration?: number;
+  promotionId?: string;
+  promotionCode?: string;
+  discountAmount?: number;
+  freeProductId?: string;
+  freeProductQty?: number;
+  freeProductName?: string;
+  freeProducts?: { productId?: string; name: string; quantity: number }[];
+  freePromotionId?: string;
   createdAt: string;
   updatedAt: string;
   items: OrderItem[];
@@ -125,6 +133,12 @@ class OrdersApiService {
 
   async markAsDelivered(orderId: string): Promise<Order> {
     const response = await apiClient.patch<Order>(`/admin/orders/${orderId}/mark-delivered`);
+    return response.data;
+  }
+
+  /** Émet (ou récupère si déjà émise) la facture finale d'une commande — idempotent. */
+  async emitInvoiceForOrder(orderId: string): Promise<{ id: string; number: string }> {
+    const response = await apiClient.post<{ id: string; number: string }>(`/admin/invoices/emit/order/${orderId}`);
     return response.data;
   }
 
