@@ -11,3 +11,4 @@ Thumbs.db
 *.tsbuildinfo
 npm-debug.log*
 coverage/
+*.tgz
