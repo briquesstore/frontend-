@@ -23,6 +23,19 @@ export interface PreorderUser {
   phone?: string;
 }
 
+export interface PreorderItem {
+  id: string;
+  productId: string;
+  quantity: number;
+  lockedPrice: number;
+  subtotal: number;
+  product?: {
+    id: string;
+    name: string;
+    reference: string;
+  };
+}
+
 export interface Preorder {
   id: string;
   userId: string;
@@ -34,8 +47,17 @@ export interface Preorder {
   startDate: string;
   endDate: string;
   deliveryAddressId?: string;
+  promotionId?: string;
+  promotionCode?: string;
+  discountAmount?: number;
+  freeProductId?: string;
+  freeProductQty?: number;
+  freeProductName?: string;
+  freeProducts?: { productId?: string; name: string; quantity: number }[];
+  freePromotionId?: string;
   createdAt: string;
   updatedAt: string;
+  items?: PreorderItem[];
   schedules: PreorderSchedule[];
   user: PreorderUser;
 }

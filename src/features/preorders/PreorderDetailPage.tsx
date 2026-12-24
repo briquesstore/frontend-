@@ -183,6 +183,19 @@ export default function PreorderDetailPage() {
     ? Math.round((preorder.paidSchedules / preorder.totalSchedules) * 100)
     : 0;
 
+  // Cadeaux promo : les pré-commandes ne les stockent pas dans `items`,
+  // ils sont dans freeProducts / freeProductName (dédupliqués par productId)
+  const preorderItems = preorder.items ?? [];
+  const giftProductIds = new Set(preorderItems.map((i) => i.productId));
+  const giftRows = [
+    ...(preorder.freeProducts ?? []).filter((g) => !g.productId || !giftProductIds.has(g.productId)),
+    ...(preorder.freeProductName &&
+    !preorderItems.some((i) => i.product?.name === preorder.freeProductName) &&
+    !(preorder.freeProducts ?? []).some((g) => g.name === preorder.freeProductName)
+      ? [{ name: preorder.freeProductName, quantity: preorder.freeProductQty ?? 1 }]
+      : []),
+  ];
+
   return (
     <div>
       {/* Header */}
@@ -299,6 +312,59 @@ export default function PreorderDetailPage() {
               </div>
             </div>
           </div>
+
+          {/* Products */}
+          {(preorderItems.length > 0 || giftRows.length > 0) && (
+            <div className="bg-white rounded-xl border border-gray-100 p-5">
+              <h3 className="text-base font-semibold text-gray-900 mb-3">Produits pré-commandés</h3>
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-gray-100">
+                    <th className="text-left py-2 text-xs font-semibold text-gray-500">Produit</th>
+                    <th className="text-center py-2 text-xs font-semibold text-gray-500">Qté</th>
+                    <th className="text-right py-2 text-xs font-semibold text-gray-500">Prix bloqué</th>
+                    <th className="text-right py-2 text-xs font-semibold text-gray-500">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preorderItems.map((item) => (
+                    <tr key={item.id} className="border-b border-gray-50">
+                      <td className="py-3">
+                        <p className="text-sm font-medium text-gray-900">{item.product?.name || '—'}</p>
+                        <p className="text-xs text-gray-400">{item.product?.reference || ''}</p>
+                      </td>
+                      <td className="py-3 text-center text-sm font-medium text-gray-900">{(item.quantity ?? 0).toLocaleString('fr-FR')}</td>
+                      <td className="py-3 text-right text-sm text-gray-600">{formatCFA(item.lockedPrice)}</td>
+                      <td className="py-3 text-right text-sm font-semibold text-gray-900">{formatCFA(item.subtotal)}</td>
+                    </tr>
+                  ))}
+                  {giftRows.map((g, idx) => (
+                    <tr key={`gift-${idx}`} className="border-b border-gray-50">
+                      <td className="py-3">
+                        <p className="text-sm font-medium text-gray-900">
+                          {g.name}
+                          <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-50 text-green-700 border border-green-200">
+                            OFFERT
+                          </span>
+                        </p>
+                      </td>
+                      <td className="py-3 text-center text-sm font-medium text-gray-900">{(g.quantity ?? 0).toLocaleString('fr-FR')}</td>
+                      <td className="py-3 text-right text-sm text-gray-600">{formatCFA(0)}</td>
+                      <td className="py-3 text-right text-sm font-semibold text-gray-900">{formatCFA(0)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {(preorder.discountAmount ?? 0) > 0 && (
+                <div className="flex justify-between text-sm border-t border-gray-100 pt-2 mt-2">
+                  <span className="text-gray-500">
+                    Remise{preorder.promotionCode ? ` (${preorder.promotionCode})` : ' (promo)'}
+                  </span>
+                  <span className="text-green-600">-{formatCFA(preorder.discountAmount ?? 0)}</span>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* ═══════ VALIDATION PANEL (only for COMPLETED) ═══════ */}
           {canManage && preorder.status === 'COMPLETED' && (
