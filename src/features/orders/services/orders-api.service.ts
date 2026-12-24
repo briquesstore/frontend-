@@ -136,6 +136,12 @@ class OrdersApiService {
     return response.data;
   }
 
+  /** Émet (ou récupère si déjà émise) la facture finale d'une commande — idempotent. */
+  async emitInvoiceForOrder(orderId: string): Promise<{ id: string; number: string }> {
+    const response = await apiClient.post<{ id: string; number: string }>(`/admin/invoices/emit/order/${orderId}`);
+    return response.data;
+  }
+
   async addNote(orderId: string, content: string): Promise<any> {
     const response = await apiClient.post(`/admin/orders/${orderId}/notes`, { content });
     return response.data;

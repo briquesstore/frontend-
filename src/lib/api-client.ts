@@ -154,9 +154,36 @@ class ApiClient {
     return this.request<T>(endpoint, { method: 'POST', body: formData });
   }
 
+  /** Téléchargement binaire (PDF…) : mêmes auth/credentials que request(), retourne un Blob. */
+  async downloadBlob(endpoint: string, isRetry = false): Promise<Blob> {
+    const url = `${this.baseURL}${endpoint}`;
+    const headers = this.buildHeaders({ method: 'GET' });
+    const response = await fetch(url, { headers, credentials: 'include' });
+
+    if (response.status === 401 && !isRetry) {
+      await this.refreshToken();
+      return this.downloadBlob(endpoint, true);
+    }
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ message: 'Une erreur est survenue' }));
+      throw new Error(error.message || `Erreur HTTP ${response.status}`);
+    }
+    return response.blob();
+  }
+
   getBaseUrl(): string {
     return this.baseURL;
   }
 }
 
 export const apiClient = new ApiClient();
+
+/** Déclenche le téléchargement navigateur d'un Blob sous le nom donné. */
+export function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}

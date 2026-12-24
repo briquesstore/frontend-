@@ -15,6 +15,7 @@ import {
 } from '@/core/types';
 import type { OrderStatus } from '@/core/types';
 import { ordersApiService, type Order } from './services/orders-api.service';
+import { apiClient, saveBlob } from '@/lib/api-client';
 
 const STATUS_TRANSITIONS: Record<string, { next: OrderStatus; label: string; color: string }[]> = {
   PENDING_VALIDATION: [{ next: 'VALIDATED', label: 'Valider la commande', color: '#2196F3' }],
@@ -45,6 +46,7 @@ export default function OrderDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [invoiceLoading, setInvoiceLoading] = useState(false);
 
   const loadOrder = useCallback(async () => {
     if (!id) return;
@@ -96,6 +98,21 @@ export default function OrderDetailPage() {
       setErrorMsg(err?.message || 'Erreur lors de l\'annulation');
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const handleDownloadInvoice = async () => {
+    if (!order) return;
+    setInvoiceLoading(true);
+    setErrorMsg(null);
+    try {
+      const invoice = await ordersApiService.emitInvoiceForOrder(order.id);
+      const blob = await apiClient.downloadBlob(`/admin/invoices/${invoice.id}/download`);
+      saveBlob(blob, `${invoice.number || `facture-${order.orderNumber}`}.pdf`);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Erreur lors du téléchargement de la facture');
+    } finally {
+      setInvoiceLoading(false);
     }
   };
 
@@ -478,11 +495,22 @@ export default function OrderDetailPage() {
           <div className="bg-white rounded-xl border border-gray-100 p-5">
             <SectionTitle>Documents</SectionTitle>
             <div className="space-y-2">
-              <button className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-                <FileText size={16} className="text-[#FF8C00]" /> Télécharger la facture
+              <button
+                onClick={handleDownloadInvoice}
+                disabled={invoiceLoading}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50"
+              >
+                {invoiceLoading
+                  ? <Loader2 size={16} className="animate-spin text-[#FF8C00]" />
+                  : <FileText size={16} className="text-[#FF8C00]" />}
+                Télécharger la facture
               </button>
-              <button className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-                <FileText size={16} className="text-blue-500" /> Bon de livraison
+              <button
+                disabled
+                title="Pas encore disponible"
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-400 cursor-not-allowed opacity-60"
+              >
+                <FileText size={16} className="text-blue-300" /> Bon de livraison
               </button>
             </div>
           </div>

@@ -142,6 +142,12 @@ class PreordersAdminApiService {
     return response.data;
   }
 
+  /** Émet (ou récupère si déjà émise) la facture finale d'une pré-commande — idempotent. */
+  async emitInvoiceForPreorder(preorderId: string): Promise<{ id: string; number: string }> {
+    const response = await apiClient.post<{ id: string; number: string }>(`/admin/invoices/emit/preorder/${preorderId}`);
+    return response.data;
+  }
+
   async markSchedulePaid(scheduleId: string): Promise<PreorderSchedule> {
     const response = await apiClient.patch<PreorderSchedule>(`/admin/preorders/schedules/${scheduleId}/mark-paid`);
     return response.data;
